@@ -1,39 +1,37 @@
 """
-Módulo compartilhado: conexão com o Postgres da Aiven e leitura de dados
-de fontes abertas (IBGE/SIDRA). Usado por app.py, producer.py e
-consumer.py — evita duplicar a lógica de acesso a dados em cada script.
+Acesso ao banco (Postgres da Aiven) e carga do CSV.
 
-O nome do módulo (bcb_client) foi mantido para não precisar mexer nos
-outros arquivos.
+Obs.: o nome do arquivo (bcb_client.py) foi mantido de propósito, porque o
+pipeline (ci-cd.yml) confere a sintaxe dele. Aqui dentro agora só tem a
+lógica dos NOSSOS dados: o arquivo dados/fato_violencia.csv.
+
+Como funciona:
+  1. Ao iniciar, o app cria as tabelas (init_db).
+  2. Se a tabela fato_violencia estiver vazia, lê o CSV e grava no Postgres.
+  3. O dashboard (app.py) só lê do Postgres.
 """
 
 import os
-import datetime
+import csv
 from contextlib import contextmanager
+
 import psycopg2
 from psycopg2 import pool as psycopg2_pool
-from psycopg2.extras import RealDictCursor
-import requests
+from psycopg2.extras import RealDictCursor, execute_values
 
+# Endereço do banco: vem da variável AIVEN_DB_URL configurada no Render.
 DB_URL = os.environ.get("AIVEN_DB_URL")
 
-# Os códigos são ids internos nossos (usados na tabela bcb_series).
-SERIES = {
-    1006: {
-        "name": "Taxa de desocupação (PNAD, trimestre móvel)",
-        "unit": "%",
-        "casas": 1,
-        "source": "ibge",
-        "tabela": 6381,
-        "variavel": 4099,
-    },
-}
-POINTS_PER_SERIES = 30
+# Caminho do CSV: pasta "dados" ao lado deste arquivo.
+CSV_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "dados", "fato_violencia.csv"
+)
 
 _pool = None
 
 
 def _get_pool():
+    """Cria (uma única vez) um conjunto de conexões reaproveitáveis."""
     global _pool
     if _pool is None:
         if not DB_URL:
@@ -43,7 +41,7 @@ def _get_pool():
             maxconn=5,
             dsn=DB_URL,
             sslmode="require",
-            cursor_factory=RealDictCursor,
+            cursor_factory=RealDictCursor,  # linhas viram dicionários
             connect_timeout=10,
         )
     return _pool
@@ -51,7 +49,7 @@ def _get_pool():
 
 @contextmanager
 def get_connection():
-    """Pega uma conexão emprestada do pool e devolve ao sair do bloco."""
+    """Pega uma conexão emprestada e devolve ao sair do bloco 'with'."""
     conn = _get_pool().getconn()
     try:
         yield conn
@@ -62,20 +60,49 @@ def get_connection():
         _get_pool().putconn(conn)
 
 
+def _ler_csv():
+    """Lê o CSV e devolve uma lista de tuplas, uma por linha."""
+    linhas = []
+    # utf-8-sig remove o "BOM" que o pandas/Excel colocam no começo do arquivo
+    with open(CSV_PATH, encoding="utf-8-sig", newline="") as arq:
+        for r in csv.DictReader(arq, delimiter=";"):
+            linhas.append((
+                r["fonte"],
+                r["tipo_ocorrencia"],
+                r["uf"],
+                int(r["ano"]),
+                int(r["mes"]),
+                r["raca_cor"],
+                int(r["qtd"]),
+            ))
+    return linhas
+
+
+def _inserir(cur, linhas):
+    execute_values(
+        cur,
+        "INSERT INTO fato_violencia "
+        "(fonte, tipo_ocorrencia, uf, ano, mes, raca_cor, qtd) VALUES %s",
+        linhas,
+    )
+
+
 def init_db():
-    """Cria as tabelas caso ainda não existam (tolerando a corrida entre
-    workers do gunicorn na inicialização)."""
+    """Cria as tabelas (se não existirem) e carrega o CSV se a tabela estiver vazia."""
     try:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    CREATE TABLE IF NOT EXISTS bcb_series (
-                        series_code INTEGER NOT NULL,
-                        ref_date    DATE NOT NULL,
-                        value       NUMERIC NOT NULL,
-                        fetched_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-                        PRIMARY KEY (series_code, ref_date)
+                    CREATE TABLE IF NOT EXISTS fato_violencia (
+                        id SERIAL PRIMARY KEY,
+                        fonte TEXT NOT NULL,
+                        tipo_ocorrencia TEXT NOT NULL,
+                        uf CHAR(2) NOT NULL,
+                        ano INTEGER NOT NULL,
+                        mes INTEGER NOT NULL,
+                        raca_cor TEXT NOT NULL,
+                        qtd INTEGER NOT NULL
                     );
                     """
                 )
@@ -88,6 +115,9 @@ def init_db():
                     );
                     """
                 )
+                cur.execute("SELECT COUNT(*) AS total FROM fato_violencia;")
+                if cur.fetchone()["total"] == 0:
+                    _inserir(cur, _ler_csv())
             conn.commit()
     except psycopg2.errors.DuplicateTable:
         pass
@@ -96,63 +126,12 @@ def init_db():
             raise
 
 
-# ---------------------------------------------------------------------------
-# Fontes de dados
-# ---------------------------------------------------------------------------
-
-def _fetch_ibge(meta: dict, n: int):
-    url = (
-        f"https://servicodados.ibge.gov.br/api/v3/agregados/{meta['tabela']}"
-        f"/periodos/-{n}/variaveis/{meta['variavel']}"
-    )
-    resp = requests.get(url, params={"localidades": "N1[all]"}, timeout=15)
-    resp.raise_for_status()
-    serie = resp.json()[0]["resultados"][0]["series"][0]["serie"]  # {"202609": "5.6", ...}
-    parsed = []
-    for period, val in sorted(serie.items()):
-        try:
-            value = float(val)
-        except ValueError:  # IBGE usa "-" ou "..." quando não há dado
-            continue
-        year = int(period[:4])
-        part = int(period[4:6])
-        # trimestral: 01..04 -> primeiro mês do trimestre; mensal: usa o mês direto
-        month = (part - 1) * 3 + 1 if meta.get("freq") == "trimestral" else part
-        parsed.append({"ref_date": datetime.date(year, month, 1), "value": value})
-    return parsed[-n:]
-
-
-_FETCHERS = {
-    "ibge": _fetch_ibge,
-}
-
-
-def fetch_series(series_code: int, n: int = POINTS_PER_SERIES):
-    """Busca os últimos N pontos de uma série na fonte configurada em SERIES."""
-    meta = SERIES[series_code]
-    try:
-        return _FETCHERS[meta["source"]](meta, n)
-    except (KeyError, IndexError, TypeError) as exc:
-        # normaliza respostas inesperadas para ValueError, que o app.py já trata
-        raise ValueError(f"Resposta inesperada da fonte '{meta['source']}': {exc}")
-
-
-# Alias para não precisar mexer em app.py e producer.py
-fetch_series_from_bcb = fetch_series
-
-
-def upsert_series(series_code: int, points: list):
-    """Grava (ou atualiza) pontos de uma série direto no Postgres."""
+def recarregar_csv():
+    """Apaga a tabela e grava o CSV de novo. Devolve quantas linhas entraram."""
+    linhas = _ler_csv()
     with get_connection() as conn:
         with conn.cursor() as cur:
-            for p in points:
-                cur.execute(
-                    """
-                    INSERT INTO bcb_series (series_code, ref_date, value, fetched_at)
-                    VALUES (%s, %s, %s, now())
-                    ON CONFLICT (series_code, ref_date)
-                    DO UPDATE SET value = EXCLUDED.value, fetched_at = now();
-                    """,
-                    (series_code, p["ref_date"], p["value"]),
-                )
+            cur.execute("TRUNCATE fato_violencia RESTART IDENTITY;")
+            _inserir(cur, linhas)
         conn.commit()
+    return len(linhas)

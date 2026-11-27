@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard — Desemprego no Brasil (PNAD Contínua / IBGE)</title>
+  <title>Dashboard — Violência contra a mulher</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -12,31 +12,19 @@
 </head>
 <body>
   <header>
-    <h1>👷 Desemprego no Brasil</h1>
+    <h1>Violência contra a mulher no Brasil</h1>
     <p class="subtitle">
-      Taxa de desocupação · PNAD Contínua (IBGE) · trimestre móvel ·
-      cache renovado a cada {{ data.cache_hours }}h ·
-      persistido em PostgreSQL gerenciado pela Aiven.io
+      Feminicídios, tentativas e óbitos por agressão · 2024–2025 ·
+      dados tratados em Python e persistidos em PostgreSQL gerenciado pela Aiven.io
     </p>
   </header>
 
   <section class="cards">
-    {% for ind in data.indicators %}
+    {% for c in data.cards %}
     <div class="card">
-      <span class="label">{{ ind.name }}</span>
-      <span class="value">
-        {{ ind.latest_value if ind.latest_value is not none else "—" }}
-        <span class="unit">{{ ind.unit }}</span>
-      </span>
-      <span class="meta">
-        {% if ind.latest_date %}trimestre móvel encerrado em {{ ind.latest_date }}{% else %}sem dados ainda{% endif %}
-        {% if ind.delta is not none %}
-          · <span class="{{ 'down' if ind.delta > 0 else ('up' if ind.delta < 0 else '') }}">
-            {{ '+' if ind.delta > 0 else '' }}{{ ind.delta }} p.p.
-          </span>
-          vs. período anterior
-        {% endif %}
-      </span>
+      <span class="label">{{ c.label }}</span>
+      <span class="value">{{ c.value }}</span>
+      <span class="meta">{{ c.meta }}</span>
     </div>
     {% endfor %}
     <div class="card muted">
@@ -47,11 +35,11 @@
   </section>
 
   <section class="charts-grid">
-    {% for ind in data.indicators %}
+    {% for ch in data.charts %}
     <div class="chart-container">
-      <h2>{{ ind.name }} — últimos {{ ind.labels|length }} períodos</h2>
+      <h2>{{ ch.title }}</h2>
       <div class="chart-box">
-        <canvas id="chart-{{ ind.code }}"></canvas>
+        <canvas id="chart-{{ ch.id }}"></canvas>
       </div>
     </div>
     {% endfor %}
@@ -59,46 +47,47 @@
 
   <footer>
     <small>
-      Atualiza automaticamente a cada 60s · Fonte:
-      <a href="https://sidra.ibge.gov.br/tabela/6381" target="_blank" rel="noopener">IBGE / SIDRA, tabela 6381</a>
+      Fontes: SINESP-VDE (feminicídios e tentativas), SIM (óbitos femininos por
+      agressão — indicador aproximado) e SSP-BA (estupros, total anual da Bahia).
+      As fontes têm cobertura diferente e não devem ser somadas entre si.
       · <a href="/api/indicators">/api/indicators</a> · <a href="/healthz">/healthz</a>
     </small>
   </footer>
 
   <script>
-    const indicators = {{ data.indicators | tojson }};
+    const charts = {{ data.charts | tojson }};
     const colors = ["#1F4E8C", "#E08A00", "#1E7B4F", "#B3261E"];
 
     Chart.defaults.color = "#4A5A6D";
     Chart.defaults.borderColor = "#D5DDE6";
     Chart.defaults.font.family = "'Public Sans', 'Segoe UI', sans-serif";
 
-    indicators.forEach(function (ind, i) {
-      var color = colors[i % colors.length];
-      new Chart(document.getElementById("chart-" + ind.code), {
-        type: "line",
+    charts.forEach(function (ch) {
+      new Chart(document.getElementById("chart-" + ch.id), {
+        type: ch.type,
         data: {
-          labels: ind.labels,
-          datasets: [{
-            label: ind.name + " (" + ind.unit + ")",
-            data: ind.values,
-            borderColor: color,
-            backgroundColor: color + "26",
-            tension: 0.3,
-            fill: true,
-            pointRadius: 3
-          }]
+          labels: ch.labels,
+          datasets: ch.datasets.map(function (d, i) {
+            var color = colors[i % colors.length];
+            return {
+              label: d.label,
+              data: d.values,
+              borderColor: color,
+              backgroundColor: ch.type === "bar" ? color : color + "26",
+              tension: 0.3,
+              fill: ch.type === "line",
+              pointRadius: 3
+            };
+          })
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: { y: { beginAtZero: false } }
+          plugins: { legend: { display: ch.datasets.length > 1 } },
+          scales: { y: { beginAtZero: true } }
         }
       });
     });
-
-    setTimeout(function () { location.reload(); }, 60000);
   </script>
 </body>
 </html>
