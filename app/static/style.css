@@ -1,0 +1,137 @@
+:root {
+  --fundo: #E9EEF3;
+  --tinta: #12263F;
+  --tinta-suave: #4A5A6D;
+  --papel: #FFFFFF;
+  --linha: #CFD9E3;
+  --ambar: #F2A900;
+  --azul: #1F4E8C;
+  --fonte-titulo: "Bricolage Grotesque", "Segoe UI", sans-serif;
+  --fonte-texto: "Public Sans", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--tinta);
+  font-family: var(--fonte-texto);
+  line-height: 1.5;
+}
+
+/* Faixa do topo */
+header {
+  background: var(--tinta);
+  color: #fff;
+  padding: 2.5rem 1.5rem 3.5rem;
+}
+header h1,
+header .subtitle {
+  max-width: 1100px;
+  margin-left: auto;
+  margin-right: auto;
+}
+header h1 {
+  font-family: var(--fonte-titulo);
+  font-weight: 800;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin-top: 0;
+  margin-bottom: 0.6rem;
+}
+.subtitle {
+  color: #B9C7D8;
+  margin-top: 0;
+  max-width: 1100px;
+  font-size: 0.95rem;
+}
+
+/* Cartões */
+.cards {
+  max-width: 1100px;
+  margin: -1.8rem auto 1.5rem;
+  padding: 0 1.5rem;
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.card {
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  padding: 1.1rem 1.4rem;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+}
+.card .label { color: var(--tinta-suave); font-size: 0.9rem; font-weight: 500; }
+.card .value {
+  font-family: var(--fonte-titulo);
+  font-weight: 800;
+  font-size: 2rem;
+  color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.card .unit { font-size: 1rem; font-weight: 600; color: var(--tinta-suave); margin-left: 0.2rem; }
+.card .meta { font-size: 0.85rem; color: var(--tinta-suave); margin-top: 0.3rem; }
+.card.muted .value { font-size: 1.6rem; color: var(--tinta-suave); }
+
+/* O cartão do indicador principal é o destaque da página */
+.card:first-child {
+  background: var(--ambar);
+  border-color: var(--ambar);
+  min-width: 300px;
+}
+.card:first-child .label,
+.card:first-child .meta,
+.card:first-child .unit { color: var(--tinta); }
+.card:first-child .value { font-size: 3.4rem; }
+
+/* Variação: verde = melhorou, vermelho = piorou */
+.up { color: #1E7B4F; font-weight: 600; }
+.down { color: #B3261E; font-weight: 600; }
+.card:first-child .up,
+.card:first-child .down {
+  background: var(--tinta);
+  padding: 0.05rem 0.45rem;
+  border-radius: 4px;
+}
+.card:first-child .up { color: #7BE0A6; }
+.card:first-child .down { color: #FF9A93; }
+
+/* Gráficos */
+.charts-grid {
+  max-width: 1100px;
+  margin: 0 auto 1.5rem;
+  padding: 0 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 1.5rem;
+}
+.chart-container {
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-top: 4px solid var(--tinta);
+  border-radius: 4px;
+  padding: 1.4rem 1.5rem;
+}
+.chart-container h2 {
+  font-family: var(--fonte-titulo);
+  font-weight: 600;
+  font-size: 1.15rem;
+  margin: 0 0 1rem;
+}
+.chart-box { position: relative; height: 280px; }
+
+/* Rodapé */
+footer {
+  max-width: 1100px;
+  margin: 2rem auto 0;
+  padding: 0 1.5rem 2rem;
+  color: var(--tinta-suave);
+}
+footer a { color: var(--azul); }
+a:focus-visible { outline: 3px solid var(--ambar); outline-offset: 2px; }
