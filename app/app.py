@@ -29,9 +29,7 @@ app = Flask(__name__)
 CACHE_HOURS = int(os.environ.get("CACHE_HOURS", 6))
 START_TIME = time.time()
 
-# Garante que as tabelas existam assim que o módulo é carregado — necessário
-# porque em produção o app roda via gunicorn (`gunicorn app:app`), que nunca
-# executa o bloco `if __name__ == "__main__":` lá embaixo.
+
 bcb.init_db()
 
 
