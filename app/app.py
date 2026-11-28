@@ -1,5 +1,5 @@
 """
-Dashboard — Violência contra a mulher (Flask)
+Dashboard — Violência contra a mulher (Flask) V2
 
 Lê a tabela fato_violencia do Postgres da Aiven (carregada a partir do CSV
 dados/fato_violencia.csv) e mostra cartões + gráficos.
