@@ -7,8 +7,7 @@ terraform {
   }
 }
 
-# O provider é o "conector" do Terraform com a Aiven. Ele usa o token que
-# vem do secret AIVEN_API_TOKEN (ver infra.yml).
+
 provider "aiven" {
   api_token = var.aiven_api_token
 }
@@ -36,5 +35,3 @@ resource "aiven_pg_user" "app_user" {
   username     = var.db_username
 }
 
-# Kafka e Grafana foram removidos: são serviços pagos e não são
-# necessários para o dashboard funcionar.
