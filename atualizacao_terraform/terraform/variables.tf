@@ -12,7 +12,7 @@ variable "aiven_project" {
 variable "cloud_name" {
   description = "Nuvem/região da Aiven. Se o apply reclamar, troque por uma região que ofereça o plano gratuito."
   type        = string
-  default     = "google-southamerica-east1"
+  default     = "do-ams"
 }
 
 variable "pg_plan" {
